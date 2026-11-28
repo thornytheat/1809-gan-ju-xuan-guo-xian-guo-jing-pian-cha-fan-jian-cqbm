@@ -13,12 +13,13 @@ class grading_Candidate:
     signals: tuple[dict,...]
     deadline: int
     source_revision: int
+    raw: float | None = None
 
     def public(self):
         return {'reference': self.reference, 'area': self.area, 'prediction': self.prediction,
                 'band': self.band, 'request': self.request, 'priority': self.priority, 'reasons': self.reasons,
                 'cutoff': self.cutoff, 'signals': self.signals, 'deadline': self.deadline,
-                'source_revision': self.source_revision}
+                'source_revision': self.source_revision, 'raw': self.raw}
 
 @dataclass(frozen=True, slots=True)
 class grading_Placement:

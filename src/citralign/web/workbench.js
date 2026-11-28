@@ -4,7 +4,10 @@ const $ = id => document.getElementById(id);
 const statusLabels = {scheduled:'已排入',manual:'人工复核',waiting:'等待容量',monitor:'持续观测',held:'分区暂停'};
 const reasonLabels = {AREA_UNAVAILABLE:'分区暂停',CAPACITY_SHORTFALL:'容量不足',BELOW_ACTION_THRESHOLD:'低于处置阈值',
   CAPACITY_RESERVED:'已预留容量',OUTSIDE_READING_ENVELOPE:'读数超出适用范围',AREA_WITHOUT_HISTORY:'分区缺少历史',
-  OUTSIDE_TRAINING_SUPPORT:'超出训练支持',CALIBRATION_REVIEW:'校准样本不足'};
+  OUTSIDE_TRAINING_SUPPORT:'超出训练支持',CALIBRATION_REVIEW:'校准样本不足',
+  BAND_CROSSES_CUTOFF:'区间跨返拣线',STATION_NOT_ACCEPTED:'工位验收未过',LINE_NOT_ACCEPTED:'全线验收未过',
+  SOURCE_REVIEW_REQUIRED:'来源复核信号',NO_VALID_MEASUREMENT:'无有效实测',COVERAGE_BELOW_FLOOR:'区间覆盖不足'};
+const tierLabels = {ABOVE_CUTOFF:'线上判档',BELOW_CUTOFF:'线下判档',CROSSING_CUTOFF:'跨线转人工'};
 const numbers = new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2});
 let catalog, active, selected = '', revision = 0, serial = 0, operatorKey = '', ready = false;
 
@@ -34,6 +37,7 @@ function metrics() {
   const {summary,evidence} = active;
   const markers = [[catalog.capacity_label,summary.used + ' / ' + summary.capacity],
     ['排入 / 待复核',(summary.states.scheduled||0)+' / '+(summary.states.manual||0)],
+    ['自动 / 转人工',evidence.tiers?((evidence.tiers.states.auto||0)+' / '+(evidence.tiers.states.manual||0)):'—'],
     ['留出 '+evidence.validation.metric,formatted(evidence.validation.model)],
     ['交付隔离',evidence.source.rejected+' 筆']];
   $('metrics').replaceChildren(...markers.map(([label,value])=>{
@@ -53,11 +57,19 @@ function table(headers, values) {
 }
 function renderModel() {
   const {evidence}=active;
-  const {validation,calibration,shift}=evidence;
+  const {validation,calibration,shift,stations,tiers}=evidence;
+  const gradingStations=stations||[];
+  const gradingLine=tiers&&tiers.line;
   $('model-contents').replaceChildren(
     node('p',`${evidence.model.estimator} · 训练 ${evidence.model.training_count} 笔 · 校准 ${calibration.samples} 笔 · 留出 ${validation.count} 笔`),
     node('p',`历史基线 ${formatted(validation.baseline)} · 区间覆盖 ${validation.covered} / ${validation.count} · 分布外 ${shift.outside}`),
+    gradingLine?node('p',`自动判档 全线覆盖 ${formatted(gradingLine.coverage*100)}%（${gradingLine.covered}/${gradingLine.valid}，底限 ${formatted(gradingLine.floor*100)}%）· ${gradingLine.accepted?'验收通过':'转人工'}`):undefined,
     table(['分区','留出','误差'],validation.strata.map(item=>[item.area,item.n,formatted(item.loss)])),
+    table(['工位','校准','覆盖','验收'],gradingStations.map(item=>{
+      const gradingVerdict=tiers&&tiers.acceptance?tiers.acceptance.find(row=>row.area===item.area):null;
+      return [item.area,item.strategy==='PER_STATION'?'工位':'全线兜底',
+        gradingVerdict?(formatted(gradingVerdict.coverage*100)+'%'):'—',gradingVerdict?(gradingVerdict.accepted?'通过':'人工'):'—'];
+    })),
     table(['漂移特征','PSI','待办'],shift.features.slice(0,4).map(item=>[item.feature,formatted(item.psi),item.live_count])));
 }
 function renderRows() {
@@ -83,13 +95,18 @@ async function inspect(reference){
   const record=$('record');
   const title=node('h3',reference);
   const reasons=entry.resolution.map(code=>reasonLabels[code]||code).join(' · ');
-  record.replaceChildren(title,node('p',`${statusLabels[entry.state]} · ${reasons}`));
+  const grading=entry.tier;
+  const gradingTier=grading?` · ${tierLabels[grading.tier]||grading.tier}${grading.auto?'（自动）':''}`:'';
+  record.replaceChildren(title,node('p',`${statusLabels[entry.state]} · ${reasons}${gradingTier}`));
   const evidence=node('dl',undefined,'evidence-grid');
   for(const [term,measure] of [[catalog.outcome,forecast(entry.prediction)],['适用区间',entry.band.map(forecast).join('–')],
     ['请求 / 预留',`${entry.request} / ${entry.units}`],['处置窗口',`${entry.deadline} 分钟`]]){
     const group=node('div');group.append(node('dt',term),node('dd',measure));evidence.append(group);
   }
   record.append(evidence);
+  if(grading&&!grading.auto&&grading.reasons.length){
+    record.append(node('p',`转人工：${grading.reasons.map(code=>reasonLabels[code]||code).join(' · ')}`));
+  }
   const requestNumber=++serial;
   try {
     const item=await request('/api/records/'+encodeURIComponent(reference));

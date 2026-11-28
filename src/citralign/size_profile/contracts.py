@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 import numpy as np
 
 @dataclass(frozen=True, slots=True)
@@ -9,6 +10,8 @@ class grading_Signals:
     source_values: tuple[float, ...]
     target: float | None
     censored: bool = False
+    resolved: datetime | None = None
+    received: datetime | None = None
 
     def vector(self):
         return np.asarray(self.number, dtype=np.float64)

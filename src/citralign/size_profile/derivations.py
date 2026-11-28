@@ -15,7 +15,8 @@ def grading_derive(values):
 
 def grading_signal_row(ticket):
     grading_derived = grading_derive(ticket.readings)
-    return grading_Signals(ticket.reference, ticket.area, grading_derived, ticket.readings, ticket.outcome, ticket.censored)
+    return grading_Signals(ticket.reference, ticket.area, grading_derived, ticket.readings,
+                           ticket.outcome, ticket.censored, ticket.resolved, ticket.received)
 
 
 def grading_scaled_inputs(values):

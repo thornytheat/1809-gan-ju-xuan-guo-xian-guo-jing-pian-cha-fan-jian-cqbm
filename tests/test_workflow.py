@@ -34,6 +34,28 @@ def test_api_runs_full_business_document(monkeypatch,tmp_path):
     assert grading_client.get('/api/issued/1').json()==grading_issue.json()
 
 
+def test_tier_verdicts_are_surfaced_without_changing_dispositions(monkeypatch,tmp_path):
+    monkeypatch.setenv('DECISION_LOG',str(tmp_path/'decisions.db'))
+    grading_client=TestClient(app)
+    grading_plan=grading_client.get('/api/plan').json()['report']
+    tiers=grading_plan['tiers']
+    assert tiers['total']==len(grading_plan['queue'])
+    assert tiers['line']['floor']==.80 and tiers['line']['valid']>0
+    assert set(tiers['states'])=={'auto','manual'}
+    for row in grading_plan['queue']:
+        assert row['tier']['reference']==row['reference']
+        if row['tier']['auto'] is False and row['state']!='manual':
+            raise AssertionError('跨线或验收未过的单据必须转人工')
+    payload={'capacity':0,'unavailable':[],'fingerprint':None,'operator':'验收复核员',
+             'key':'tier-check','expected_revision':0}
+    grading_preview=grading_client.post('/api/preview',json={'capacity':0}).json()['report']
+    payload['fingerprint']=grading_preview['fingerprint']
+    assert grading_client.post('/api/issue',json=payload).status_code==201
+    grading_trials=grading_client.get('/api/issued/1/trials').json()
+    assert grading_trials['voided']==[]
+    assert grading_client.get('/api/issued/99/trials').status_code==404
+
+
 def test_diagnostics_and_records_cite_same_training_window(monkeypatch,tmp_path):
     monkeypatch.setenv('DECISION_LOG',str(tmp_path/'decisions.db'))
     grading_client=TestClient(app)

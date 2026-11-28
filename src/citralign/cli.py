@@ -11,7 +11,7 @@ def grading_main(arguments=None):
     grading_command.add_argument('--source',type=Path,default=grading_DEFAULT_INPUT)
     grading_command.add_argument('--clock',type=Path,default=grading_DEFAULT_CLOCK)
     grading_actions = grading_command.add_subparsers(dest='command',required=True)
-    for name in ('evidence','rejections'):
+    for name in ('evidence','rejections','tiers'):
         grading_actions.add_parser(name)
     for name in ('plan','compare','export'):
         grading_task = grading_actions.add_parser(name)
@@ -26,6 +26,8 @@ def grading_main(arguments=None):
         session = Session(grading_config.source,grading_config.clock)
         if grading_config.command=='evidence':
             report=session.evidence()
+        elif grading_config.command=='tiers':
+            report=session.tiers.public()
         elif grading_config.command=='rejections':
             report=session.rejection_manifest()
         elif grading_config.command=='record':

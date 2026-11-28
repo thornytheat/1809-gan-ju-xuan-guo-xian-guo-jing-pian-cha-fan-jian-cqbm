@@ -12,6 +12,7 @@ from .workflow import Session,grading_DEFAULT_INPUT,grading_DEFAULT_CLOCK
 from .profile import grading_TITLE,grading_ROLE,grading_DOCUMENT,grading_OUTCOME,grading_UNIT,grading_ACTION,grading_HOLD,grading_BASE_CAPACITY,grading_CAPACITY_LABEL,grading_AREA_NAMES,grading_BRIEF
 from .grade_docket.service import grading_ReceiptStore, grading_export_plan, grading_verify_receipt_chain, grading_signed_batch_totals, grading_signed_review_queue
 from .grade_docket.contracts import grading_ReplayConflict, grading_StalePlan
+from .auto_tier.service import grading_superseded_trials
 
 app = FastAPI(title=grading_TITLE,description=grading_BRIEF,version='1.0.0')
 grading_WEB = Path(__file__).with_name('web')
@@ -138,6 +139,14 @@ def grading_signed_totals(revision:int):
     if grading_result is None:
         raise HTTPException(status_code=404,detail='签发版本不存在')
     return grading_result
+
+@app.get('/api/issued/{revision}/trials')
+def grading_signed_trials(revision:int):
+    grading_result=grading_storage().revision(revision)
+    if grading_result is None:
+        raise HTTPException(status_code=404,detail='签发版本不存在')
+    return {'revision':revision,'fingerprint':grading_result.fingerprint,
+            'voided':list(grading_superseded_trials(grading_result.payload,current().document()))}
 
 @app.get('/api/issued/{revision}')
 def grading_signed_revision(revision:int):

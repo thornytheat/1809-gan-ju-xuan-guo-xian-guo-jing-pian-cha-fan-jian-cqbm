@@ -35,4 +35,5 @@ def grading_judge(ticket, signal, mapping, support, model):
         grading_reasons += ('CALIBRATION_REVIEW',)
     return grading_Candidate(ticket.reference, ticket.area, round(prediction,6), tuple(round(v,6) for v in band),
                      max(1,ceil(request)), round(grading_priority,8), grading_reasons, threshold,
-                     tuple(grading_feature_facts(ticket.readings)), grading_deadline, ticket.revision)
+                     tuple(grading_feature_facts(ticket.readings)), grading_deadline, ticket.revision,
+                     round(float(raw),6))
